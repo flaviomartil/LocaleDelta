@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {compare,delta} from './index.js'
+import {renderMarkdown} from './markdown.js'
 
 test('variable order and whitespace', () => {
   assert.deepEqual(compare({a:'{{ x }} {{y}}'},{a:'{{y}} {{x}}'}),[])
@@ -49,4 +50,23 @@ test('syntax isolation',()=>{
 })
 test('CLI baseline uses selected syntax',()=>{
   assert.equal(cli('examples/previous.json','--base','examples/en.json','examples/previous.json','--single').status,0)
+})
+test('CLI markdown summary keeps translated strings out',()=>{
+  const result = cli('examples/es.json','--base','examples/en.json','examples/previous.json','--markdown')
+  assert.equal(result.status,1)
+  assert.match(result.stdout,/\| `\/account\/hello` \| `variables` \| expected `name`, got `nombre` \|/)
+  assert.ok(!result.stdout.includes('"nombre"'))
+})
+test('markdown escapes pipes, newlines, HTML and backticks',()=>{
+  const out = renderMarkdown([{path:'/a|b',code:'variables',expected:['x'],actual:['y`z']},
+                              {path:'/line\nbreak',code:'<b>missing'}],2)
+  assert.match(out,/\| `\/a\\\|b` \|/)
+  assert.match(out,/\| `\/line break` \| `&lt;b&gt;missing` \|/)
+  assert.match(out,/\| expected `x`, got ``y`z`` \|/)
+  assert.match(out,/2 reported, 2 pre-existing ignored/)
+})
+test('markdown and json are mutually exclusive',()=>{
+  const both = cli('examples/es.json','--json','--markdown')
+  assert.equal(both.status,2)
+  assert.match(both.stderr,/cannot be combined/)
 })
