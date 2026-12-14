@@ -6,7 +6,7 @@
   "license": "MIT",
   "bin": {"locale-delta": "./cli.js"},
   "exports": "./index.js",
-  "files": ["index.js", "cli.js", "examples"],
+  "files": ["index.js", "cli.js", "markdown.js", "examples"],
   "keywords": ["i18n", "l10n", "translations", "json", "ci"],
   "scripts": {"test": "node --test", "demo": "node scripts/build.js"},
   "engines": {"node": ">=20"}

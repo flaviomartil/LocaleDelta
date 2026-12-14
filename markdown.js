@@ -3,14 +3,17 @@
 
 export function mdCell(value) {
   const text = String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
     .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, ' ')
-  const fence = text.includes('`') ? '``' : '`'
-  return fence + text + fence
+    .replace(/\r\n|\r|\n/g, ' ')
+  if (!text) return ''
+  // Use a fence longer than any backtick run in text so keys cannot break out of code spans or inject HTML.
+  const maxTicks = Math.max(0, ...Array.from(text.matchAll(/`+/g), match => match[0].length))
+  const fence = '`'.repeat(maxTicks + 1)
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : ''
+  return fence + pad + text + pad + fence
 }
+
+const formatVars = list => (list && list.length ? list.map(mdCell).join(', ') : 'none')
 
 export function renderMarkdown(issues, ignored) {
   const lines = ['## Locale delta', '', issues.length + ' reported, ' + ignored + ' pre-existing ignored']
@@ -18,7 +21,7 @@ export function renderMarkdown(issues, ignored) {
     lines.push('', '| Path | Category | Variables |', '| --- | --- | --- |')
     for (const item of issues) {
       const names = item.expected || item.actual
-        ? 'expected ' + mdCell((item.expected || []).join(', ')) + ', got ' + mdCell((item.actual || []).join(', '))
+        ? 'expected ' + formatVars(item.expected) + ', got ' + formatVars(item.actual)
         : ''
       lines.push('| ' + mdCell(item.path) + ' | ' + mdCell(item.code) + ' | ' + names + ' |')
     }

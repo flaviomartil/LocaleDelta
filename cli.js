@@ -15,7 +15,7 @@ function run(args) {
   if (args.includes('--help')) return console.log(usage)
   const json = args.includes('--json')
   const markdown = args.includes('--markdown')
-  if (json && markdown) throw new Error('--json and --markdown cannot be combined')
+  if (json && markdown) throw new Error('--json and --markdown cannot be combined\n' + usage)
   const syntax = args.includes('--single') ? 'single' : 'double'
   const files = args.filter(arg => !['--json','--markdown','--single'].includes(arg))
   if (!(files.length === 2 || (files.length === 5 && files[2] === '--base')) ||

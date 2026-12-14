@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {compare,delta} from './index.js'
 import {renderMarkdown} from './markdown.js'
 
@@ -55,18 +58,51 @@ test('CLI markdown summary keeps translated strings out',()=>{
   const result = cli('examples/es.json','--base','examples/en.json','examples/previous.json','--markdown')
   assert.equal(result.status,1)
   assert.match(result.stdout,/\| `\/account\/hello` \| `variables` \| expected `name`, got `nombre` \|/)
-  assert.ok(!result.stdout.includes('"nombre"'))
+  assert.match(result.stdout,/1 reported, 1 pre-existing ignored/)
+  assert.ok(!result.stdout.includes('Hola'))
+  assert.ok(!result.stdout.includes('Cerrar'))
+})
+test('CLI markdown clean run preserves exit code 0',()=>{
+  const result = cli('examples/fixed.json','--markdown')
+  assert.equal(result.status,0)
+  assert.match(result.stdout,/0 reported, 0 pre-existing ignored/)
+  assert.ok(!result.stdout.includes('| Path |'))
+})
+test('CLI default output preserves plain format',()=>{
+  const result = cli('examples/es.json','--base','examples/en.json','examples/previous.json')
+  assert.equal(result.status,1)
+  assert.equal(result.stdout.trim(),'variables "/account/hello" expected ["name"] got ["nombre"]\n1 reported, 1 pre-existing ignored')
 })
 test('markdown escapes pipes, newlines, HTML and backticks',()=>{
-  const out = renderMarkdown([{path:'/a|b',code:'variables',expected:['x'],actual:['y`z']},
-                              {path:'/line\nbreak',code:'<b>missing'}],2)
-  assert.match(out,/\| `\/a\\\|b` \|/)
-  assert.match(out,/\| `\/line break` \| `&lt;b&gt;missing` \|/)
-  assert.match(out,/\| expected `x`, got ``y`z`` \|/)
-  assert.match(out,/2 reported, 2 pre-existing ignored/)
+  const out = renderMarkdown([
+    {path:'/a|b',code:'variables',expected:[],actual:['y`z','w``z']},
+    {path:'/line\r\nbreak',code:'<b>missing'},
+    {path:'/`edge`',code:'missing'},
+    {path:'`lead',code:'missing'}
+  ],2)
+  assert.match(out,/\| `\/a\\\|b` \| `variables` \| expected none, got ``y`z``, ```w``z``` \|/)
+  assert.match(out,/\| `\/line break` \| `<b>missing` \|  \|/)
+  assert.ok(out.includes('| `` /`edge` `` | `missing` |  |'))
+  assert.ok(out.includes('| `` `lead `` | `missing` |  |'))
+})
+test('CLI markdown escapes special keys without leaking translations',()=>{
+  const dir = mkdtempSync(join(tmpdir(),'locale-delta-'))
+  try {
+    const src = join(dir,'en.json')
+    const tgt = join(dir,'es.json')
+    writeFileSync(src,JSON.stringify({'a|b\nc<script>x</script>`d':'Hello {{name}}'}))
+    writeFileSync(tgt,JSON.stringify({'a|b\nc<script>x</script>`d':'Secreto {{otro}}'}))
+    const result = spawnSync(process.execPath,['cli.js',src,tgt,'--markdown'],{encoding:'utf8',cwd:new URL('.',import.meta.url)})
+    assert.equal(result.status,1)
+    assert.ok(result.stdout.includes('| ``/a\\|b c<script>x<~1script>`d`` | `variables` | expected `name`, got `otro` |'))
+    assert.ok(!result.stdout.includes('Secreto'))
+  } finally {
+    rmSync(dir,{recursive:true,force:true})
+  }
 })
 test('markdown and json are mutually exclusive',()=>{
   const both = cli('examples/es.json','--json','--markdown')
   assert.equal(both.status,2)
   assert.match(both.stderr,/cannot be combined/)
+  assert.match(both.stderr,/node cli\.js SOURCE TARGET/)
 })
