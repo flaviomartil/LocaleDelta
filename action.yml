@@ -16,6 +16,9 @@ inputs:
   syntax:
     description: double or single
     default: double
+  plural:
+    description: Optional source:target locale pair for plural categories, such as en:pl
+    default: ''
 runs:
   using: composite
   steps:
@@ -26,11 +29,16 @@ runs:
         OLD_SOURCE: ${{ inputs.old-source }}
         OLD_TARGET: ${{ inputs.old-target }}
         SYNTAX: ${{ inputs.syntax }}
+        PLURAL: ${{ inputs.plural }}
       run: |
         args=("$SOURCE_FILE" "$TARGET_FILE")
         if [[ -n "$OLD_SOURCE" || -n "$OLD_TARGET" ]]; then
           [[ -n "$OLD_SOURCE" && -n "$OLD_TARGET" ]] || { echo "Supply both baseline paths"; exit 2; }
           args+=(--base "$OLD_SOURCE" "$OLD_TARGET")
+        fi
+        if [[ -n "$PLURAL" ]]; then
+          [[ "$PLURAL" == *:* ]] || { echo "Expected plural as source:target, such as en:pl"; exit 2; }
+          args+=(--plural "$PLURAL")
         fi
         case "$SYNTAX" in
           single) args+=(--single) ;;

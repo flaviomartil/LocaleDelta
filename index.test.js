@@ -50,3 +50,54 @@ test('syntax isolation',()=>{
 test('CLI baseline uses selected syntax',()=>{
   assert.equal(cli('examples/previous.json','--base','examples/en.json','examples/previous.json','--single').status,0)
 })
+const polish = {plural:{source:'en',target:'pl'}}
+test('plural forms valid in the target locale are not extra',()=>{
+  const en = {items_one:'One item',items_other:'{{count}} items'}
+  const pl = {items_one:'Jeden element',items_few:'{{count}} elementy',items_many:'{{count}} elementow',items_other:'{{count}} elementu'}
+  assert.deepEqual(compare(en,pl,polish),[])
+  assert.deepEqual(compare(en,pl).map(i=>i.code),['extra','extra'])
+})
+test('a genuinely missing plural form is still reported',()=>{
+  const en = {items_one:'One item',items_other:'{{count}} items'}
+  const pl = {items_one:'Jeden element',items_other:'{{count}} elementu'}
+  assert.deepEqual(compare(en,pl,polish).map(i=>i.path),['/items_few','/items_many'])
+  assert.deepEqual(compare(en,pl,polish).map(i=>i.code),['missing','missing'])
+})
+test('plural categories invalid in the target locale are extra',()=>{
+  const en = {items_one:'One item',items_other:'{{count}} items'}
+  const pl = {items_one:'x',items_few:'x',items_many:'x',items_other:'{{count}} x',items_zero:'x'}
+  assert.deepEqual(compare(en,pl,polish),[{path:'/items_zero',code:'extra'}])
+})
+test('locales are explicit and distinguish categories',()=>{
+  const en = {items_one:'One item',items_other:'{{count}} items'}
+  const ja = {items_other:'{{count}} ko'}
+  assert.deepEqual(compare(en,ja,{plural:{source:'en',target:'ja'}}),[])
+  assert.throws(()=>compare(en,ja,{plural:{source:'en',target:'not a locale%'}}))
+})
+test('ordinary keys ending in a plural suffix are untouched',()=>{
+  assert.deepEqual(compare({weight_one:'w'},{weight_one:'w',weight_few:'x'},polish),[{path:'/weight_few',code:'extra'}])
+  assert.deepEqual(compare({items_one:'x',items_other:'y',done:'d'},{items_one:'x',items_few:'y',items_many:'y',items_other:'y',done:' '},polish),[{path:'/done',code:'empty'}])
+})
+test('variables and empty values are checked inside plural forms',()=>{
+  const en = {items_one:'One item',items_other:'{{count}} items'}
+  const bad = {items_one:' ',items_few:'{{count}} elementy',items_many:'{{count}} elementow',items_other:'{{liczba}} elementu'}
+  assert.deepEqual(compare(en,bad,polish).map(i=>i.code),['empty','variables'])
+})
+test('plural family absent from the source is not activated',()=>{
+  const target = {title:'x',items_one:'x',items_few:'x',items_many:'x',items_other:'x'}
+  assert.equal(compare({title:'x'},target,polish).filter(i=>i.code==='extra').length,4)
+})
+function cliPlural(...args) {
+  return spawnSync(process.execPath,['cli.js',...args],{encoding:'utf8',cwd:new URL('.',import.meta.url)})
+}
+test('CLI compares plural forms across locales',()=>{
+  const clean = cliPlural('examples/en-plural.json','examples/pl-plural.json','--plural','en:pl')
+  assert.equal(clean.status,0)
+  const missing = cliPlural('examples/en-plural.json','examples/pl-plural-missing.json','--plural','en:pl','--json')
+  assert.equal(missing.status,1)
+  assert.deepEqual(JSON.parse(missing.stdout).issues.map(i=>i.path),['/cart/items_few','/cart/items_many'])
+  assert.equal(cliPlural('examples/en-plural.json','examples/pl-plural.json').status,1)
+})
+test('CLI rejects malformed plural locales',()=>{
+  assert.equal(cliPlural('examples/en.json','examples/fixed.json','--plural','en').status,2)
+})

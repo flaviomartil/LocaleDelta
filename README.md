@@ -54,7 +54,7 @@ Run node cli.js examples/en.json examples/fixed.json to see a clean result. Exit
 
 ## Usage
 
-    node cli.js SOURCE TARGET [--base OLD_SOURCE OLD_TARGET] [--single] [--json]
+    node cli.js SOURCE TARGET [--base OLD_SOURCE OLD_TARGET] [--single] [--plural SOURCE_LOCALE:TARGET_LOCALE] [--json]
 
 Default syntax is {{name}}. Use --single for {name} or {0}. Both sides must use the same syntax. For a browser-only demo, open docs/index.html directly. Run node --test for the suite and node scripts/build.js after editing the demo or comparison logic.
 
@@ -62,7 +62,15 @@ Default syntax is {{name}}. Use --single for {name} or {0}. Both sides must use 
 
 Accepts nested JSON objects with string leaves. Paths use JSON Pointer. Checks missing and extra keys, object/string mismatches, blank translations and simple variables including repetitions. A missing subtree gets one finding. Baselines match by path, code and, for variable issues, expected and actual names. Changes within an already missing subtree remain suppressed.
 
-No arrays, ICU plural rules, formatters, duplicate-key detection or linguistic review. Language-specific keys may generate false positives. Run a full comparison before adopting a baseline.
+No arrays, formatters, duplicate-key detection or linguistic review. Run a full comparison before adopting a baseline.
+
+## Plural categories
+
+Some languages need plural forms that do not exist in the source. Polish, for example, requires few and many in addition to the one and other forms used in English. Pass --plural en:pl with explicit source and target locales so that keys like items_few are accepted instead of flagged as extra, using the categories reported by Intl.PluralRules.
+
+Plural handling stays off by default. When enabled, a family is recognized by its _other key together with at least one plural form in the source, so ordinary keys such as weight_one are untouched. Every category the target locale requires but lacks is still reported as missing, forms invalid for the target locale such as items_zero in Polish count as extra, and variables and empty values are checked inside each form. The same opt-in applies to baseline comparisons.
+
+    node cli.js examples/en-plural.json examples/pl-plural.json --plural en:pl
 
 ## En español
 
